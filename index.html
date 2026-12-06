@@ -28,7 +28,7 @@
 <div class="legend" id="legend"></div></section>
 <aside class="panel"><div class="panelhead"><h2>Canais</h2><span class="pill" id="selectedLabel">CH 1 ativo</span></div><div style="padding:12px 14px 0"><label for="respawnMinutes" style="display:block;color:var(--muted);font-size:12px;margin-bottom:5px">Tempo de respawn de todas as pedras (minutos)</label><input id="respawnMinutes" type="number" min="1" max="240" step="1" value="10" style="width:100%;background:#121720;border:1px solid #465267;color:#fff;border-radius:8px;padding:9px"><small style="display:block;color:var(--muted);margin-top:4px">Você pode alterar quando descobrir o tempo correto.</small></div><div style="padding:12px 14px 0"><label for="defaultPoints" style="display:block;color:var(--muted);font-size:12px;margin-bottom:5px">Pontos padrão por Metin (editável)</label><input id="defaultPoints" type="number" min="0" step="1" value="0" style="width:100%;background:#121720;border:1px solid #465267;color:#fff;border-radius:8px;padding:9px"></div><div class="channels" id="channels"></div>
 <div class="controls"><button class="btn primary" id="viewAll">Ver todos no mapa</button><button class="btn" id="clearChannel">Limpar canal</button><button class="btn" id="notifyBtn">Ativar avisos</button></div>
-<div class="controls"><button class="btn" id="notFoundBtn">Registrar: não achei Metin neste canal</button></div><div class="alertbox" id="notFoundHistory"><strong>Observações dos canais</strong>Nenhuma observação registrada.</div>
+<div class="controls"><button class="btn" id="notFoundBtn">Marcar percurso sem Metin</button></div><div class="alertbox" id="notFoundHistory"><strong>Observações dos canais</strong>Nenhuma observação registrada.</div>
 <div class="stats"><div class="stat"><strong id="total">0</strong><span>Registros visíveis</span></div><div class="stat"><strong id="waiting">0</strong><span>Aguardando</span></div><div class="stat"><strong id="ready">0</strong><span>Tempo concluído</span></div><div class="stat"><strong id="pointsTotal">0</strong><span>Pontos ganhos</span></div></div>
 <div class="panelhead"><h2>Registros recentes</h2><span class="sub" style="font-size:11px">Mais recentes primeiro</span></div><div class="list" id="list"></div></aside></div>
 
@@ -133,6 +133,7 @@ function updateRespawnUI(){const el=$('respawnMinutes');if(el&&document.activeEl
 function remain(r){return Math.max(0,respawnMs()-(Date.now()-r.time))}function fmt(ms){let s=Math.ceil(ms/1000);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
 function draw(){
  updateRespawnUI();
+ const missBtn=$('notFoundBtn');if(missBtn){missBtn.textContent=placingNoMetin?'Finalizar percurso — não achei Metin':'Marcar percurso sem Metin';missBtn.classList.toggle('primary',placingNoMetin);}
  $('channels').innerHTML=names.map((n,i)=>`<button class="ch ${selected===i?'active':''}" data-ch="${i}"><b><i class="dot" style="background:${colors[i]}"></i>${n}</b><small>${records.filter(r=>r.ch===i).length} marcações</small></button>`).join('');
  document.querySelectorAll('[data-ch]').forEach(b=>b.onclick=()=>{selected=+b.dataset.ch;draw()});$('selectedLabel').textContent=names[selected]+' ativo';
  $('allBtn').classList.toggle('activeview',view==='all');$('oneBtn').classList.toggle('activeview',view==='one');
@@ -157,10 +158,14 @@ document.querySelectorAll('.marker').forEach(m=>m.onclick=e=>{
    born.onclick=ev=>{ev.stopPropagation();records=records.filter(x=>x.id!==r.id);save();draw()};
    menu.append(born);
   }
+  const same=document.createElement('button');same.type='button';same.className='btn primary';same.textContent='É A MESMA METIN — atualizar tempo';
+  same.onclick=ev=>{ev.stopPropagation();r.time=Date.now();r.unknown=markMode==='unknown';r.points=Math.max(0,Number($('defaultPoints').value)||0);save();menu.remove();draw();if(!r.unknown){pendingMapRecord=r;showQuickDrop()}};
+  const another=document.createElement('button');another.type='button';another.className='btn';another.textContent='É OUTRA METIN — criar nova';
+  another.onclick=ev=>{ev.stopPropagation();const nx=Math.min(.985,Math.max(.015,r.x+.022)),ny=Math.min(.985,Math.max(.015,r.y+.022));const fresh={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),ch:r.ch,x:nx,y:ny,time:Date.now(),unknown:markMode==='unknown',points:Math.max(0,Number($('defaultPoints').value)||0)};records.push(fresh);pendingMapRecord=fresh;save();menu.remove();draw();if(!fresh.unknown)showQuickDrop()};
   const remove=document.createElement('button');remove.type='button';remove.className='btn';remove.textContent='Remover marcação';
   remove.onclick=ev=>{ev.stopPropagation();if(confirm('Remover esta marcação do mapa?')){records=records.filter(x=>x.id!==r.id);save();draw()}};
   const close=document.createElement('button');close.type='button';close.className='btn';close.textContent='Fechar';close.onclick=ev=>{ev.stopPropagation();menu.remove()};
-  menu.append(remove,close);
+  menu.append(same,another,remove,close);
   const area=$('map').parentElement;area.append(menu);
   const areaRect=area.getBoundingClientRect(),markerRect=m.getBoundingClientRect();
   const menuWidth=menu.offsetWidth,menuHeight=menu.offsetHeight;
@@ -196,8 +201,8 @@ $('map').addEventListener('click',e=>{
  const x=(e.clientX-rect.left)/rect.width,y=(e.clientY-rect.top)/rect.height;
  if(placingNoMetin){
   noMetinPlaces.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),ch:selected,x,y,time:Date.now()});
-  saveNoMetinPlaces();placingNoMetin=false;
-  $('mapHint').textContent='Local sem Metin marcado. O tempo desde sua passagem aparece no ponto do mapa.';
+  saveNoMetinPlaces();
+  $('mapHint').textContent='Ponto registrado! Continue tocando nos locais por onde passou. Quando terminar, toque em “Finalizar percurso — não achei Metin”.';
   draw();return;
  }
 
@@ -217,10 +222,14 @@ $('map').addEventListener('click',e=>{
  });
 });
 $('notFoundBtn').onclick=()=>{
+ if(placingNoMetin){
+  placingNoMetin=false;draw();
+  $('mapHint').textContent='Percurso finalizado. Os pontos continuam no mapa e mostram o tempo desde que você passou por eles. Toque em cada ponto quando voltar para apagá-lo.';
+  return;
+ }
  chooseChannel('Em qual canal você passou e não encontrou Metin?',chNum=>{
-  selected=chNum;placingNoMetin=true;draw();
-  $('mapHint').textContent='Toque no mapa no local onde você procurou e não encontrou Metin. O tempo começará a contar.';
-  alert('Canal '+names[selected]+' selecionado. Agora toque no mapa para marcar o local onde não encontrou Metin.');
+  selected=chNum;placingNoMetin=true;view='one';draw();
+  $('mapHint').textContent='Modo de percurso ativo: toque em cada local por onde passou e não encontrou Metin. Você pode marcar vários pontos; finalize no botão.';
  });
 };
 $('allBtn').onclick=()=>{view='all';draw()};$('oneBtn').onclick=()=>{view='one';draw()};$('viewAll').onclick=()=>{view='all';draw()};$('clearChannel').onclick=()=>{if(confirm('Apagar todas as marcações de '+names[selected]+'?')){records=records.filter(r=>r.ch!==selected);save();draw()}};
