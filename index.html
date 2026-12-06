@@ -11,6 +11,15 @@
 @media(max-width:800px){.wrap{padding:12px}.layout{grid-template-columns:1fr}.top h1{font-size:21px}.stats{grid-template-columns:repeat(3,1fr)}}
 
 .quickdrop{margin:10px 14px;padding:11px;border:1px solid #5b7049;background:#202b20;border-radius:10px}.quickdrop strong{display:block;margin-bottom:8px;color:#d8efc5}.quickdrop .drop-buttons{padding:0 0 6px}.quickdrop .qty-chooser{padding:8px 0 0}.drop-panel{margin-top:16px}.drop-tools{display:flex;gap:8px;flex-wrap:wrap;padding:12px 14px}.drop-buttons{display:flex;gap:8px;flex-wrap:wrap;padding:0 14px 14px}.drop-item{background:#172331;border:1px solid #3b526c;color:#e8f2ff;border-radius:9px;padding:9px 12px;cursor:pointer;text-align:left}.drop-item b{display:block}.drop-item small{color:#9ba5b4;font-size:10px}.drop-table-wrap{overflow-x:auto;padding:0 14px 14px}.drop-table{width:100%;border-collapse:collapse;font-size:12px;min-width:500px}.drop-table th,.drop-table td{padding:9px 7px;border-bottom:1px solid #303846;text-align:left}.drop-table th{color:#aeb9c8;font-weight:650}.drop-table td{color:#e6edf5}.drop-note{padding:0 14px 12px;color:#9ba5b4;font-size:11px}.drop-item-wrap{position:relative;display:flex;align-items:stretch;gap:4px}.drop-item-wrap .drop-item{padding-right:28px}.drop-remove{border:1px solid #70434a;background:#342127;color:#ffc1c7;border-radius:8px;padding:0 8px;cursor:pointer}.qty-chooser{display:flex;gap:5px;flex-wrap:wrap;padding:0 14px 12px}.qty-chooser button{min-width:34px;padding:8px;border:1px solid #52627a;border-radius:8px;background:#1b2939;color:#fff;cursor:pointer}.drop-qty{width:64px;background:#121720;border:1px solid #465267;color:white;border-radius:7px;padding:8px}
+
+.channel-picker-overlay{position:fixed;inset:0;z-index:100000;background:#000b;display:flex;align-items:center;justify-content:center;padding:18px}
+.channel-picker{width:min(100%,360px);background:#1c222c;border:1px solid #596579;border-radius:16px;padding:18px;box-shadow:0 18px 55px #000c}
+.channel-picker h3{margin:0 0 7px;font-size:17px;color:#fff}
+.channel-picker p{margin:0 0 15px;color:#aeb9c8;font-size:12px}
+.channel-picker-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+.channel-picker-grid button{padding:14px 8px;border:1px solid #d99a3b;border-radius:10px;background:#33291c;color:#fff;font-weight:850;font-size:15px;cursor:pointer}
+.channel-picker-grid button:active{transform:scale(.97);background:#a86d1d}
+.channel-picker-cancel{width:100%;margin-top:12px;padding:10px;border:1px solid #465267;border-radius:9px;background:#222b38;color:#f1f5f9;font-weight:650}
 </style></head><body><div id="respawnToast" class="respawn-toast" role="alert" aria-live="assertive"></div><div class="wrap">
 <div class="top"><div><div class="eyebrow">METIN2 • CONTROLE DE DROP</div><h1>Mapa de respawn das Metins</h1><div class="sub">Um mapa · seis canais · cronômetros independentes</div></div><div class="pill">⏱ Respawn configurado: <span id="respawnLabel">10</span> min</div></div>
 <div class="layout"><section class="panel"><div class="panelhead"><h2>Mapa completo</h2><div class="toggle"><button id="allBtn" class="btn activeview">Todos</button><button id="oneBtn" class="btn">Canal selecionado</button></div></div>
@@ -153,34 +162,45 @@ function draw(){
  document.querySelectorAll('[data-edit-points]').forEach(b=>b.onclick=()=>{const r=records.find(x=>x.id===b.dataset.editPoints);if(!r)return;const value=prompt('Quantos pontos você ganhou nesta Metin?',String(Number(r.points)||0));if(value!==null&&value.trim()!==''&&Number.isFinite(Number(value))&&Number(value)>=0){r.points=Number(value);save();draw()}});
  document.querySelectorAll('[data-metin-born]').forEach(b=>b.onclick=()=>{const id=b.dataset.metinBorn;records=records.filter(r=>r.id!==id);save();draw()});
 }
+
+function chooseChannel(title,callback){
+ const overlay=document.createElement('div');
+ overlay.className='channel-picker-overlay';
+ overlay.innerHTML=`<div class="channel-picker" role="dialog" aria-modal="true"><h3>${title}</h3><p>Toque no canal desejado:</p><div class="channel-picker-grid">${names.map((name,i)=>`<button type="button" data-channel-choice="${i}">${name}</button>`).join('')}</div><button type="button" class="channel-picker-cancel">Cancelar</button></div>`;
+ overlay.addEventListener('click',e=>{if(e.target===overlay)overlay.remove()});
+ overlay.querySelectorAll('[data-channel-choice]').forEach(button=>button.addEventListener('click',()=>{
+  const channel=Number(button.dataset.channelChoice);
+  overlay.remove();
+  callback(channel);
+ }));
+ overlay.querySelector('.channel-picker-cancel').addEventListener('click',()=>overlay.remove());
+ document.body.appendChild(overlay);
+}
+
 $('map').addEventListener('click',e=>{
  const rect=e.currentTarget.getBoundingClientRect();
  const x=(e.clientX-rect.left)/rect.width,y=(e.clientY-rect.top)/rect.height;
- const answer=prompt('Em qual canal você está registrando esta Metin? Digite de 1 a 6.',String(selected+1));
- if(answer===null)return;
- const chNum=Number(String(answer).replace(/[^0-9]/g,''));
- if(!Number.isInteger(chNum)||chNum<1||chNum>6){alert('Informe um canal de 1 a 6.');return}
- selected=chNum-1;
- const now=Date.now();
- const nearby=records.find(r=>r.ch===selected&&Math.abs(r.x-x)<0.012&&Math.abs(r.y-y)<0.012);
- if(nearby){
-  if(!confirm('Já existe uma marcação muito próxima neste canal. É a mesma Metin?\n\nOK = atualizar o cronômetro desta marcação.\nCancelar = não criar outra marcação.')){draw();return}
-  nearby.x=x;nearby.y=y;nearby.time=now;nearby.unknown=markMode==='unknown';nearby.points=Math.max(0,Number($('defaultPoints').value)||0);
-  pendingMapRecord=nearby;
- }else{
-  pendingMapRecord={id:now.toString(36)+Math.random().toString(36).slice(2,6),ch:selected,x,y,time:now,unknown:markMode==='unknown',points:Math.max(0,Number($('defaultPoints').value)||0)};
-  records.push(pendingMapRecord);
- }
- save();draw();
- if(!pendingMapRecord.unknown)showQuickDrop();
+ chooseChannel('Em qual canal você está registrando esta Metin?',chNum=>{
+  selected=chNum;
+  const now=Date.now();
+  const nearby=records.find(r=>r.ch===selected&&Math.abs(r.x-x)<0.012&&Math.abs(r.y-y)<0.012);
+  if(nearby){
+   if(!confirm('Já existe uma marcação muito próxima neste canal. É a mesma Metin?\n\nOK = atualizar o cronômetro desta marcação.\nCancelar = não criar outra marcação.')){draw();return}
+   nearby.x=x;nearby.y=y;nearby.time=now;nearby.unknown=markMode==='unknown';nearby.points=Math.max(0,Number($('defaultPoints').value)||0);
+   pendingMapRecord=nearby;
+  }else{
+   pendingMapRecord={id:now.toString(36)+Math.random().toString(36).slice(2,6),ch:selected,x,y,time:now,unknown:markMode==='unknown',points:Math.max(0,Number($('defaultPoints').value)||0)};
+   records.push(pendingMapRecord);
+  }
+  save();draw();
+  if(!pendingMapRecord.unknown)showQuickDrop();
+ });
 });
 $('notFoundBtn').onclick=()=>{
- const answer=prompt('Em qual canal você procurou e não encontrou Metin? Digite de 1 a 6.',String(selected+1));
- if(answer===null)return;
- const chNum=Number(String(answer).replace(/[^0-9]/g,''));
- if(!Number.isInteger(chNum)||chNum<1||chNum>6){alert('Informe um canal de 1 a 6.');return}
- selected=chNum-1;notFoundLogs.push({ch:selected,time:Date.now()});saveNotFound();draw();
- alert('Observação registrada para '+names[selected]+'. Nenhum ponto ou cronômetro foi criado.');
+ chooseChannel('Em qual canal você procurou e não encontrou Metin?',chNum=>{
+  selected=chNum;notFoundLogs.push({ch:selected,time:Date.now()});saveNotFound();draw();
+  alert('Observação registrada para '+names[selected]+'. Nenhum ponto ou cronômetro foi criado.');
+ });
 };
 $('allBtn').onclick=()=>{view='all';draw()};$('oneBtn').onclick=()=>{view='one';draw()};$('viewAll').onclick=()=>{view='all';draw()};$('clearChannel').onclick=()=>{if(confirm('Apagar todas as marcações de '+names[selected]+'?')){records=records.filter(r=>r.ch!==selected);save();draw()}};
 function updateCrossAlerts(){
