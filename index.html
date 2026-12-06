@@ -64,6 +64,37 @@ function saveRespawnSetting(){
 $('respawnMinutes').addEventListener('change',saveRespawnSetting);
 $('respawnMinutes').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('respawnMinutes').blur();saveRespawnSetting()}});
 
+
+// Som de alerta: o navegador móvel exige uma interação do usuário
+// antes de permitir áudio. A primeira interação libera o áudio para a sessão.
+let alertAudioContext=null;
+let alertAudioReady=false;
+async function unlockAlertAudio(){
+ try{
+  const AudioCtx=window.AudioContext||window.webkitAudioContext;
+  if(!AudioCtx)return;
+  if(!alertAudioContext)alertAudioContext=new AudioCtx();
+  if(alertAudioContext.state==='suspended')await alertAudioContext.resume();
+  alertAudioReady=alertAudioContext.state==='running';
+ }catch(e){alertAudioReady=false}
+}
+document.addEventListener('pointerdown',unlockAlertAudio,{passive:true});
+function playRespawnSound(){
+ if(!alertAudioReady||!alertAudioContext)return;
+ try{
+  const ctx=alertAudioContext;
+  [0,0.28,0.56].forEach((delay)=>{
+   const osc=ctx.createOscillator(),gain=ctx.createGain();
+   osc.type='sine';osc.frequency.value=880;
+   gain.gain.setValueAtTime(0.0001,ctx.currentTime+delay);
+   gain.gain.exponentialRampToValueAtTime(0.22,ctx.currentTime+delay+0.025);
+   gain.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+delay+0.20);
+   osc.connect(gain);gain.connect(ctx.destination);
+   osc.start(ctx.currentTime+delay);osc.stop(ctx.currentTime+delay+0.22);
+  });
+ }catch(e){}
+}
+
 function respawnMs(){return respawnMinutes*60000}
 function updateRespawnUI(){const el=$('respawnMinutes');if(el&&document.activeElement!==el)el.value=respawnMinutes;const label=$('respawnLabel');if(label)label.textContent=respawnMinutes}
 function remain(r){return Math.max(0,respawnMs()-(Date.now()-r.time))}function fmt(ms){let s=Math.ceil(ms/1000);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
@@ -118,6 +149,7 @@ function updateCrossAlerts(){
   alerted.add(r.id);
   const title='Metin2 · '+names[r.ch]+' — respawn previsto';
   const body='O tempo configurado terminou. Confira esta posição no mapa!';
+  playRespawnSound();
   if('Notification'in window&&Notification.permission==='granted'){
    try{new Notification(title,{body,tag:'metin2-'+r.id,renotify:false})}catch(e){}
   }
