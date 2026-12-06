@@ -147,9 +147,9 @@ function updateCrossAlerts(){
  nowDue.forEach(r=>{
   if(alerted.has(r.id))return;
   alerted.add(r.id);
-  const title='METIN2 · '+names[r.ch]+' — METIN LIBERADA';
+  const title='METIN DA MUTILAÇÃO LIBERADA!';
   const pos='Ponto marcado no mapa: '+Math.round(r.x*100)+'% na horizontal, '+Math.round(r.y*100)+'% na vertical.';
-  const body='A Metin marcada pode ter renascido. Canal: '+names[r.ch]+'. '+pos;
+  const body='A Metin da Mutilação pode ter renascido. Canal: '+names[r.ch]+'. '+pos;
   playRespawnSound();
   if('Notification'in window&&Notification.permission==='granted'){
    try{new Notification(title,{body,tag:'metin2-'+r.id,renotify:true,icon:'https://bykassioalisson-lgtm.github.io/metin2-mapa/favicon.ico'})}catch(e){}
@@ -157,7 +157,7 @@ function updateCrossAlerts(){
  });
 
  if(nowDue.length){
-  box.innerHTML='<strong>⏰ Tempo concluído!</strong>'+nowDue.map(r=>`${names[r.ch]}: respawn previsto concluído — confira o ponto no mapa.`).join('<br>');
+  box.innerHTML='<strong>⏰ Tempo concluído!</strong>'+nowDue.map(r=>`METIN DA MUTILAÇÃO — ${names[r.ch]}: respawn previsto concluído. Confira o ponto no mapa.`).join('<br>');
  }else if(near.length){
   box.innerHTML='<strong>Fique de olho nos outros canais!</strong>'+near.map(r=>`${names[r.ch]}: faltam ${fmt(remain(r))}`).join('<br>');
  }else{
