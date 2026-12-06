@@ -106,10 +106,30 @@ function draw(){
 $('map').addEventListener('click',e=>{const rect=e.currentTarget.getBoundingClientRect();const x=(e.clientX-rect.left)/rect.width,y=(e.clientY-rect.top)/rect.height;const now=Date.now();pendingMapRecord={id:now.toString(36)+Math.random().toString(36).slice(2,6),ch:selected,x,y,time:now,unknown:markMode==='unknown',points:Math.max(0,Number($('defaultPoints').value)||0)};records.push(pendingMapRecord);save();draw();showQuickDrop()});
 $('allBtn').onclick=()=>{view='all';draw()};$('oneBtn').onclick=()=>{view='one';draw()};$('viewAll').onclick=()=>{view='all';draw()};$('clearChannel').onclick=()=>{if(confirm('Apagar todas as marcações de '+names[selected]+'?')){records=records.filter(r=>r.ch!==selected);save();draw()}};
 function updateCrossAlerts(){
- const due=records.filter(r=>r.ch!==selected&&!r.unknown&&remain(r)<=60000);const box=$('crossAlerts');
- if(!due.length){box.innerHTML='<strong>Alertas dos outros canais</strong>Nenhuma Metin de outro canal está perto do tempo previsto.';return}
- box.innerHTML='<strong>Fique de olho nos outros canais!</strong>'+due.map(r=>`${names[r.ch]}: ponto no mapa — ${remain(r)===0?respawnMinutes+' minutos concluídos':'faltam '+fmt(remain(r))}`).join('<br>');
- due.forEach(r=>{if(!alerted.has(r.id)){alerted.add(r.id);if('Notification'in window&&Notification.permission==='granted'){new Notification('Metin2 · '+names[r.ch],{body:remain(r)===0?'Tempo previsto concluído. Fique de olho nesta região!':'Metin pode estar perto de voltar.'})}}});
+ const nowDue=records.filter(r=>!r.unknown&&remain(r)===0);
+ const near=records.filter(r=>r.ch!==selected&&!r.unknown&&remain(r)>0&&remain(r)<=60000);
+ const box=$('crossAlerts');
+
+ // A notificação é disparada somente quando o cronômetro chega a zero.
+ // Antes, o código avisava quando faltava até 1 minuto e marcava o ponto
+ // como avisado; por isso não havia um segundo aviso no fim da contagem.
+ nowDue.forEach(r=>{
+  if(alerted.has(r.id))return;
+  alerted.add(r.id);
+  const title='Metin2 · '+names[r.ch]+' — respawn previsto';
+  const body='O tempo configurado terminou. Confira esta posição no mapa!';
+  if('Notification'in window&&Notification.permission==='granted'){
+   try{new Notification(title,{body,tag:'metin2-'+r.id,renotify:false})}catch(e){}
+  }
+ });
+
+ if(nowDue.length){
+  box.innerHTML='<strong>⏰ Tempo concluído!</strong>'+nowDue.map(r=>`${names[r.ch]}: respawn previsto concluído — confira o ponto no mapa.`).join('<br>');
+ }else if(near.length){
+  box.innerHTML='<strong>Fique de olho nos outros canais!</strong>'+near.map(r=>`${names[r.ch]}: faltam ${fmt(remain(r))}`).join('<br>');
+ }else{
+  box.innerHTML='<strong>Alertas dos outros canais</strong>Nenhuma Metin de outro canal está perto do tempo previsto.';
+ }
 }
 $('destroyMode').onclick=()=>{markMode='destroy';$('destroyMode').classList.add('chosen');$('unknownMode').classList.remove('chosen');$('mapHint').textContent='Toque no ponto onde você acabou de destruir a Metin. O cronômetro começa em '+respawnMinutes+' minutos.'};
 $('unknownMode').onclick=()=>{markMode='unknown';$('unknownMode').classList.add('chosen');$('destroyMode').classList.remove('chosen');$('mapHint').textContent='Toque onde encontrou uma região já sem Metin. O horário real é desconhecido; a hora da observação fica registrada e o retorno é estimado em '+respawnMinutes+' minutos.'};
