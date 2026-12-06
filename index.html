@@ -19,6 +19,7 @@
 <div class="legend" id="legend"></div></section>
 <aside class="panel"><div class="panelhead"><h2>Canais</h2><span class="pill" id="selectedLabel">CH 1 ativo</span></div><div style="padding:12px 14px 0"><label for="respawnMinutes" style="display:block;color:var(--muted);font-size:12px;margin-bottom:5px">Tempo de respawn de todas as pedras (minutos)</label><input id="respawnMinutes" type="number" min="1" max="240" step="1" value="10" style="width:100%;background:#121720;border:1px solid #465267;color:#fff;border-radius:8px;padding:9px"><small style="display:block;color:var(--muted);margin-top:4px">Você pode alterar quando descobrir o tempo correto.</small></div><div style="padding:12px 14px 0"><label for="defaultPoints" style="display:block;color:var(--muted);font-size:12px;margin-bottom:5px">Pontos padrão por Metin (editável)</label><input id="defaultPoints" type="number" min="0" step="1" value="0" style="width:100%;background:#121720;border:1px solid #465267;color:#fff;border-radius:8px;padding:9px"></div><div class="channels" id="channels"></div>
 <div class="controls"><button class="btn primary" id="viewAll">Ver todos no mapa</button><button class="btn" id="clearChannel">Limpar canal</button><button class="btn" id="notifyBtn">Ativar avisos</button></div>
+<div class="controls"><button class="btn" id="notFoundBtn">Registrar: não achei Metin neste canal</button></div><div class="alertbox" id="notFoundHistory"><strong>Observações dos canais</strong>Nenhuma observação registrada.</div>
 <div class="stats"><div class="stat"><strong id="total">0</strong><span>Registros visíveis</span></div><div class="stat"><strong id="waiting">0</strong><span>Aguardando</span></div><div class="stat"><strong id="ready">0</strong><span>Tempo concluído</span></div><div class="stat"><strong id="pointsTotal">0</strong><span>Pontos ganhos</span></div></div>
 <div class="panelhead"><h2>Registros recentes</h2><span class="sub" style="font-size:11px">Mais recentes primeiro</span></div><div class="list" id="list"></div></aside></div>
 
@@ -66,6 +67,9 @@
 const colors=['#f06b6b','#56a8ff','#e6b84f','#b68cff','#56d6b0','#ff8bce'];
 const names=['CH 1','CH 2','CH 3','CH 4','CH 5','CH 6'];let selected=0,view='all',markMode='destroy';let alerted=new Set();
 let records=[];try{records=JSON.parse(localStorage.getItem('metin2_respawn_v1')||'[]')}catch(e){records=[]}
+let notFoundLogs=[];try{notFoundLogs=JSON.parse(localStorage.getItem('metin2_not_found_v1')||'[]')}catch(e){notFoundLogs=[]}if(!Array.isArray(notFoundLogs))notFoundLogs=[];
+function saveNotFound(){localStorage.setItem('metin2_not_found_v1',JSON.stringify(notFoundLogs));renderNotFound()}
+function renderNotFound(){const box=$('notFoundHistory');if(!box)return;const recent=notFoundLogs.slice(-8).reverse();box.innerHTML='<strong>Observações dos canais</strong>'+(recent.length?recent.map(x=>`${names[x.ch]}: não encontrei Metin — ${new Date(x.time).toLocaleString('pt-BR')}`).join('<br>'):'Nenhuma observação registrada.');}
 const $=id=>document.getElementById(id);const save=()=>localStorage.setItem('metin2_respawn_v1',JSON.stringify(records));
 let respawnMinutes=10;try{const saved=Number(localStorage.getItem('metin2_respawn_minutes_v1'));if(Number.isFinite(saved)&&saved>=1&&saved<=240)respawnMinutes=saved}catch(e){}
 $('respawnMinutes').value=respawnMinutes;
@@ -149,7 +153,35 @@ function draw(){
  document.querySelectorAll('[data-edit-points]').forEach(b=>b.onclick=()=>{const r=records.find(x=>x.id===b.dataset.editPoints);if(!r)return;const value=prompt('Quantos pontos você ganhou nesta Metin?',String(Number(r.points)||0));if(value!==null&&value.trim()!==''&&Number.isFinite(Number(value))&&Number(value)>=0){r.points=Number(value);save();draw()}});
  document.querySelectorAll('[data-metin-born]').forEach(b=>b.onclick=()=>{const id=b.dataset.metinBorn;records=records.filter(r=>r.id!==id);save();draw()});
 }
-$('map').addEventListener('click',e=>{const rect=e.currentTarget.getBoundingClientRect();const x=(e.clientX-rect.left)/rect.width,y=(e.clientY-rect.top)/rect.height;const now=Date.now();pendingMapRecord={id:now.toString(36)+Math.random().toString(36).slice(2,6),ch:selected,x,y,time:now,unknown:markMode==='unknown',points:Math.max(0,Number($('defaultPoints').value)||0)};records.push(pendingMapRecord);save();draw();showQuickDrop()});
+$('map').addEventListener('click',e=>{
+ const rect=e.currentTarget.getBoundingClientRect();
+ const x=(e.clientX-rect.left)/rect.width,y=(e.clientY-rect.top)/rect.height;
+ const answer=prompt('Em qual canal você está registrando esta Metin? Digite de 1 a 6.',String(selected+1));
+ if(answer===null)return;
+ const chNum=Number(String(answer).replace(/[^0-9]/g,''));
+ if(!Number.isInteger(chNum)||chNum<1||chNum>6){alert('Informe um canal de 1 a 6.');return}
+ selected=chNum-1;
+ const now=Date.now();
+ const nearby=records.find(r=>r.ch===selected&&Math.abs(r.x-x)<0.012&&Math.abs(r.y-y)<0.012);
+ if(nearby){
+  if(!confirm('Já existe uma marcação muito próxima neste canal. É a mesma Metin?\n\nOK = atualizar o cronômetro desta marcação.\nCancelar = não criar outra marcação.')){draw();return}
+  nearby.x=x;nearby.y=y;nearby.time=now;nearby.unknown=markMode==='unknown';nearby.points=Math.max(0,Number($('defaultPoints').value)||0);
+  pendingMapRecord=nearby;
+ }else{
+  pendingMapRecord={id:now.toString(36)+Math.random().toString(36).slice(2,6),ch:selected,x,y,time:now,unknown:markMode==='unknown',points:Math.max(0,Number($('defaultPoints').value)||0)};
+  records.push(pendingMapRecord);
+ }
+ save();draw();
+ if(!pendingMapRecord.unknown)showQuickDrop();
+});
+$('notFoundBtn').onclick=()=>{
+ const answer=prompt('Em qual canal você procurou e não encontrou Metin? Digite de 1 a 6.',String(selected+1));
+ if(answer===null)return;
+ const chNum=Number(String(answer).replace(/[^0-9]/g,''));
+ if(!Number.isInteger(chNum)||chNum<1||chNum>6){alert('Informe um canal de 1 a 6.');return}
+ selected=chNum-1;notFoundLogs.push({ch:selected,time:Date.now()});saveNotFound();draw();
+ alert('Observação registrada para '+names[selected]+'. Nenhum ponto ou cronômetro foi criado.');
+};
 $('allBtn').onclick=()=>{view='all';draw()};$('oneBtn').onclick=()=>{view='one';draw()};$('viewAll').onclick=()=>{view='all';draw()};$('clearChannel').onclick=()=>{if(confirm('Apagar todas as marcações de '+names[selected]+'?')){records=records.filter(r=>r.ch!==selected);save();draw()}};
 function updateCrossAlerts(){
  const nowDue=records.filter(r=>!r.unknown&&remain(r)===0);
@@ -324,7 +356,8 @@ const APP_BACKUP_KEYS = [
  'metin2_respawn_minutes_v1',
  'metin2_drop_items_v1',
  'metin2_drop_events_v1',
- 'metin2_drop_session_v1'
+ 'metin2_drop_session_v1',
+ 'metin2_not_found_v1'
 ];
 function downloadBlob(filename, content, type){
  const blob=new Blob([content],{type});
@@ -363,6 +396,8 @@ $('newDayReset').onclick=()=>{
  try{
   localStorage.setItem('metin2_respawn_v1','[]');
   localStorage.setItem('metin2_drop_events_v1','[]');
+  localStorage.setItem('metin2_not_found_v1','[]');
+  notFoundLogs=[];renderNotFound();
   localStorage.setItem('metin2_drop_session_v1',JSON.stringify({elapsed:0,startedAt:null}));
   records=[];
   dropEvents=[];
@@ -376,5 +411,6 @@ $('newDayReset').onclick=()=>{
  }catch(err){alert('Não foi possível zerar todos os dados. Tente novamente.')}
 };
 
+renderNotFound();
 draw();setInterval(()=>{draw();updateCrossAlerts()},1000);
 </script></body></html>
